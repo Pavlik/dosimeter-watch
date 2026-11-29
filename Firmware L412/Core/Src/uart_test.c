@@ -196,12 +196,27 @@ void init_test()
 	DMA1_USART1_Enable_IRQ(&uart1, 2);
 
 	DMA1_USART1_Send(&uart1, (uint8_t*)msg, 12);
-	while(uart1.tx_busy) {}
+	//while(uart1.tx_busy) {}
 	DMA1_USART1_Send(&uart1, (uint8_t*)msg1, strlen(msg1));
+	uint8_t msg3[] = "I love my cat Levi\r\n";
+	DMA1_USART1_Send(&uart1,msg3 , strlen(msg3));
 }
 
 
 void USART_While_Test_IT()
 {
 	control_led_by_command();
+}
+
+char ms[32];
+uint8_t i;
+void USART_While()
+{
+	GPIOA->ODR ^= GPIO_ODR_OD3;
+	sprintf(ms, "MSG %d\r\n", i);
+    DMA1_USART1_Send(&uart1,(uint8_t*)ms,strlen(ms));
+    i++;
+    if(i >100) i = 0;
+    HAL_Delay(500);
+
 }

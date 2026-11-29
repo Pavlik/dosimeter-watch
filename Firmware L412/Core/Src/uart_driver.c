@@ -82,6 +82,7 @@ void DMA1_USART1_Init_Tx(UART_Handle_t *huart, DMA_Mode mode)
 	if (!huart || !huart->Instance) return;
 	RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN;
 
+	DMA1_CSELR->CSELR &= ~DMA_CSELR_C4S;
 	DMA1_CSELR->CSELR |= (0b0010 << DMA_CSELR_C4S_Pos);
 
 	DMA1_Channel4->CCR &= ~DMA_CCR_EN;
@@ -94,21 +95,83 @@ void DMA1_USART1_Init_Tx(UART_Handle_t *huart, DMA_Mode mode)
 	DMA1_Channel4->CCR |= DMA_CCR_MINC | DMA_CCR_DIR;
 }
 
-bool DMA1_USART1_Send(UART_Handle_t *huart, uint8_t *data, uint16_t len)
+static bool UART_DMA_Queue_IsEmpty(UART_Handle_t *huart)
 {
-    if (huart->tx_busy) return false;
+    return huart->tx_head_dma == huart->tx_tail_dma;
+}
+
+static bool UART_DMA_Queue_IsFull(UART_Handle_t *huart)
+{
+    uint8_t next =
+        (huart->tx_head_dma + 1U) % UART_TX_QUEUE_SIZE;
+
+    return next == huart->tx_tail_dma;
+}
+
+static void DMA1_USART1_Start_Next(UART_Handle_t *huart)
+{
+    if(UART_DMA_Queue_IsEmpty(huart))
+    {
+        huart->tx_busy = false;
+        return;
+    }
+
+    UART_DMA_Message_t *msg =
+        &huart->tx_queue[huart->tx_tail_dma];
+
+    DMA1_Channel4->CCR &= ~DMA_CCR_EN;
+
+    DMA1_Channel4->CMAR =
+        (uint32_t)msg->data;
+
+    DMA1_Channel4->CNDTR =
+        msg->len;
+
+    DMA1->IFCR =
+          DMA_IFCR_CGIF4
+        | DMA_IFCR_CTCIF4
+        | DMA_IFCR_CHTIF4
+        | DMA_IFCR_CTEIF4;
+
+    USART_DMA_Enable_TR(huart);
+
+    DMA1_Channel4->CCR |= DMA_CCR_EN;
 
     huart->tx_busy = true;
-	DMA1_Channel4->CCR &= ~DMA_CCR_EN;
+}
 
-	DMA1_Channel4->CMAR  = (uint32_t)data;
-	DMA1_Channel4->CNDTR = len;
 
-	USART_DMA_Enable_TR(huart);
-	DMA1_Channel4->CCR |= DMA_CCR_EN;
+bool DMA1_USART1_Send(UART_Handle_t *huart,
+                      uint8_t *data,
+                      uint16_t len)
+{
+    if(!huart || !data)
+        return false;
 
-	return true;
+    if(len > UART_TX_MESSAGE_SIZE)
+        return false;
 
+    if(UART_DMA_Queue_IsFull(huart))
+        return false;
+
+    uint8_t head = huart->tx_head_dma;
+
+    memcpy(
+        huart->tx_queue[head].data,
+        data,
+        len);
+
+    huart->tx_queue[head].len = len;
+
+    huart->tx_head_dma =
+        (head + 1U) % UART_TX_QUEUE_SIZE;
+
+    if(!huart->tx_busy)
+    {
+        DMA1_USART1_Start_Next(huart);
+    }
+
+    return true;
 }
 
 void DMA1_USART1_Enable_IRQ(UART_Handle_t *huart, uint8_t irqn_priority)
@@ -120,10 +183,6 @@ void DMA1_USART1_Enable_IRQ(UART_Handle_t *huart, uint8_t irqn_priority)
 	NVIC_SetPriority(DMA1_Channel4_IRQn, irqn_priority);
 	NVIC_EnableIRQ(DMA1_Channel4_IRQn);
 	g_usart1 = huart;
-
-	DMA1_Channel4->CCR |= DMA_CCR_EN;
-
-
 }
 
 
@@ -350,17 +409,29 @@ void DMA1_Channel4_IRQHandler(void)
 	{
 		DMA1->IFCR = DMA_IFCR_CTCIF4;
 
-		DMA1_Channel4->CCR &= ~DMA_CCR_EN;
+		USART_DMA_Disable_TR(g_usart1);
 
 		USART1->CR3 &= ~USART_CR3_DMAT;
-		g_usart1->tx_busy = false;
+//		g_usart1->tx_busy = false;
+
+		g_usart1->tx_tail_dma =
+		    (g_usart1->tx_tail_dma + 1U)
+		    % UART_TX_QUEUE_SIZE;
+
+		if(g_usart1->tx_tail_dma !=
+		   g_usart1->tx_head_dma)
+		{
+		    DMA1_USART1_Start_Next(g_usart1);
+		}
+		else
+		{
+		    g_usart1->tx_busy = false;
+		}
+
 	}
 
 	if(DMA1->ISR & DMA_ISR_HTIF4)
 	{
 		DMA1->IFCR = DMA_IFCR_CHTIF4;
-		GPIOA->ODR ^= GPIO_ODR_OD3;
 	}
-
-
 }

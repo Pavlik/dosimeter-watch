@@ -137,6 +137,7 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+	  USART_While();
 	  //USART_While_Test();
 	  //USART_While_Test_IT();
 

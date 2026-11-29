@@ -17,6 +17,16 @@
 
 #include "ring_buffer.h"
 
+#define UART_TX_QUEUE_SIZE   8
+#define UART_TX_MESSAGE_SIZE 64
+//8*64 = 512 bytes RAM
+
+typedef struct
+{
+    uint8_t data[UART_TX_MESSAGE_SIZE];
+    uint16_t len;
+} UART_DMA_Message_t;
+
 typedef struct
 {
     USART_TypeDef *Instance;
@@ -31,10 +41,14 @@ typedef struct
     RingBuffer tx_buffer;
 
     volatile uint32_t rx_overflow;   // сколько байт потеряно из-за полного rx_buffer
-
     volatile bool tx_busy;
     DMA_TypeDef *dma;
     DMA_Channel_TypeDef *dma_channel;
+
+    UART_DMA_Message_t tx_queue[UART_TX_QUEUE_SIZE];
+
+    volatile uint8_t tx_head_dma;
+    volatile uint8_t tx_tail_dma;
 
 } UART_Handle_t;
 
@@ -43,6 +57,8 @@ typedef enum
 	DMA_MODE_NORMAL = 0,
 	DMA_MODE_CIRCULAR
 } DMA_Mode;
+
+
 
 typedef enum
 {
