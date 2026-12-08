@@ -22,7 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "uart_transmit.h"
-#include "adc_l412.h"
+#include "i2c_driver.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -91,12 +91,14 @@ int main(void)
   MX_GPIO_Init();
   /* USER CODE BEGIN 2 */
 
- 	RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN;
+ 	RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN
+ 				 | RCC_AHB2ENR_GPIOBEN;
+
 
  	/*GPIO SYSTEM LED CONFIG START*/
 
  	GPIOA->MODER &= ~GPIO_MODER_MODE3;
- 	GPIOA->MODER |= GPIO_MODER_MODE3_0;//|= (1Ul << GPIO_MODER_MODE3_Pos); // GPIO_MODER_MODE3_0;
+ 	GPIOA->MODER |= GPIO_MODER_MODE3_0; //|= (1Ul << GPIO_MODER_MODE3_Pos);
 
  	/*GPIO SYSTEM LED CONFIG END*/
 
@@ -140,28 +142,39 @@ int main(void)
  	 USART1->CR1 = USART_CR1_TE | USART_CR1_RE; // ENABLE UART1 RX/TX
  	 USART1->CR1 |= USART_CR1_UE; // ENABLE UART1
 
-
- 	ADC_Init();
  	uart_send_init();
-
-
-
+ 	char buf[32] = {0,};
  	/*UART1 CONFIG END*/
 
- 	char buf[32] = {0,};
- 	uint16_t adc_ch5_value = 0;
+ 	/*GPIO I2C1 SCL - PB6/SDA - PB7 CONFIG START*/
 
- 	HAL_Delay(1000);
- 	snprintf(buf, sizeof(buf),  "CR   = %08lX\r\n", ADC1->CR);
- 	uart_send_string_it(buf);
- 	snprintf(buf, sizeof(buf),  "ISR  = %08lX\r\n", ADC1->ISR);
- 	uart_send_string_it(buf);
- 	snprintf(buf, sizeof(buf),  "CFGR = %08lX\r\n", ADC1->CFGR);
- 	uart_send_string_it(buf);
- 	snprintf(buf, sizeof(buf),  "SQR1 = %08lX\r\n", ADC1->SQR1);
- 	uart_send_string_it(buf);
+ 	 GPIOB->MODER &= ~GPIO_MODER_MODE6;
+ 	 GPIOB->MODER |= GPIO_MODER_MODE6_1; // 10 - af
+ 	 GPIOB->OTYPER |= GPIO_OTYPER_OT6;
 
- 	uint8_t adc_buf[2];
+
+ 	 GPIOB->MODER &= ~GPIO_MODER_MODE7;
+ 	 GPIOB->MODER |= GPIO_MODER_MODE7_1; // 10 - af
+ 	 GPIOB->OTYPER |= GPIO_OTYPER_OT7;
+
+
+
+ 	 GPIOB->AFR[0] |= (4UL << GPIO_AFRL_AFSEL6_Pos) | (4UL << GPIO_AFRL_AFSEL7_Pos); // set PB6 and PB7 as AF4
+
+ 	/*GPIO I2C1 SCL - PB6/SDA - PB7 CONFIG END*/
+
+
+ 	I2C_Handle i2c1 =
+ 	{
+ 		.Instance = I2C1,
+ 		.Timing = 0x00200C28,
+ 	};
+
+ 	uint8_t id_data;
+
+ 	I2C_Init(&i2c1);
+
+ 	//I2C_Read_byte(&i2c1, 0x78, 0xd0, &id_data);
 
 
   /* USER CODE END 2 */
@@ -173,47 +186,31 @@ int main(void)
 
 	  if(tim16_it_flag)
 	  {
-		  static uint8_t adc_busy = 0;
-		  if (!adc_busy)
-		  {
-		      //ADC_SelectChannel(ADC_CH5);
-			  ADC_SetSequenceLength(1);
-			  ADC_SetSequenceChannel(1, ADC_CH5);
+		 tim16_it_flag = 0;
+		 snprintf(buf, sizeof(buf),  "Hello I2C\n");
+		 uart_send_string_it(buf);
 
-		      ADC_SetSampleTime(ADC_CH5, ADC_SAMPLE_640_5CYCLES);
-		      if(!ADC_IsBusy())
-		    	  ADC_Start();
+		 id_data = I2C_ReadOneReg(&i2c1, 0x76, 0xd0);
+		 snprintf(buf, sizeof(buf),  "ID is %d\n", id_data);
 
-		      adc_busy = 1;
-		  }
-		  else
-		  {
-		      if (ADC_IsConversionComplete())
-		      {
-		    	  adc_ch5_value = ADC_GetValue();
-
-		          adc_busy = 0;
-				  tim16_it_flag = 0;
-		      }
-		  }
-
-//		  uart_send_byte_it(adc_ch5_value >> 8);
-//		  uart_send_byte_it(adc_ch5_value & 0x00FF);
-
-		  adc_buf[0] =(uint8_t)(adc_ch5_value >> 8);
-		  adc_buf[1] =(uint8_t)(adc_ch5_value & 0x00FF);
-		  uart_send_data_it(adc_buf, 2);
-		 	snprintf(buf, sizeof(buf),  "ADC = %d\r\n", adc_ch5_value);
-		 	uart_send_string_it(buf);
-		  //uart_send_byte_it('\n');
+		 uart_send_string_it(buf);
 	  }
-//	  snprintf(buf, sizeof(buf), "Hello UART1! \n");
-//	  uart_send_string_it(buf);
-	  //uart_send_byte_it(0x58);
-	  //uart_send_byte_it('\n');
 
-	  //GPIOA->ODR ^= GPIO_ODR_OD3;
-	  //HAL_Delay(500);
+//	  if(device)
+//	  {
+//		  device = 0;
+//
+//		    for(uint8_t addr = 1; addr < 128; addr++)
+//		    {
+//		        if(I2C_IsDeviceReady(&i2c1, addr))
+//		        {
+//		            snprintf(buf, sizeof(buf),  "Found device: 0x%02X\r\n", addr);
+//		            uart_send_string_it(buf);
+//		            //break;
+//		        }
+//		    }
+//	  }
+
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -247,7 +244,7 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI;
   RCC_OscInitStruct.PLL.PLLM = 1;
   RCC_OscInitStruct.PLL.PLLN = 9;
-  RCC_OscInitStruct.PLL.PLLQ = RCC_PLLQ_DIV2;
+  RCC_OscInitStruct.PLL.PLLQ = RCC_PLLQ_DIV4;
   RCC_OscInitStruct.PLL.PLLR = RCC_PLLR_DIV6;
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
