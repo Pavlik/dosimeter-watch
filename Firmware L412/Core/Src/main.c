@@ -143,7 +143,7 @@ int main(void)
  	 USART1->CR1 |= USART_CR1_UE; // ENABLE UART1
 
  	uart_send_init();
- 	char buf[32] = {0,};
+ 	char buf[64] = {0,};
  	/*UART1 CONFIG END*/
 
  	/*GPIO I2C1 SCL - PB6/SDA - PB7 CONFIG START*/
@@ -170,7 +170,8 @@ int main(void)
  		.Timing = 0x00200C28,
  	};
 
- 	uint8_t id_data;
+ 	uint8_t error;
+ 	uint8_t data;
 
  	I2C_Init(&i2c1);
 
@@ -190,26 +191,13 @@ int main(void)
 		 snprintf(buf, sizeof(buf),  "Hello I2C\n");
 		 uart_send_string_it(buf);
 
-		 id_data = I2C_ReadOneReg(&i2c1, 0x76, 0xd0);
-		 snprintf(buf, sizeof(buf),  "ID is %d\n", id_data);
-
+		 error = I2C_Read_byte(&i2c1, 0x76, 0xd0, &data);
+		 if(error == I2C_OK)
+			 snprintf(buf, sizeof(buf),  "ID is 0x%X\n", data);
+		 else
+			 snprintf(buf, sizeof(buf),  "Error %d\n", error);
 		 uart_send_string_it(buf);
 	  }
-
-//	  if(device)
-//	  {
-//		  device = 0;
-//
-//		    for(uint8_t addr = 1; addr < 128; addr++)
-//		    {
-//		        if(I2C_IsDeviceReady(&i2c1, addr))
-//		        {
-//		            snprintf(buf, sizeof(buf),  "Found device: 0x%02X\r\n", addr);
-//		            uart_send_string_it(buf);
-//		            //break;
-//		        }
-//		    }
-//	  }
 
     /* USER CODE END WHILE */
 

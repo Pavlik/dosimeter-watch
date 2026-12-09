@@ -29,14 +29,12 @@ typedef enum
 	I2C_TIMEOUT,
 	I2C_INVALID_ADDRESS,
 	I2C_NACK,
-	I2C_TXIS_ERROR,
-	I2C_TC_ERROR,
-	I2C_RXNE_ERROR
+	I2C_INVALID_PARAMETER
 
-}I2C_Callback;
+}I2C_Status;
 
 void I2C_Init(I2C_Handle *hiic);
-uint8_t I2C_ReadOneReg(I2C_Handle *hi2c, uint8_t addr, uint8_t reg);
+I2C_Status I2C_Read_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data);
 
 
 #endif /* INC_I2C_DRIVER_H_ */
