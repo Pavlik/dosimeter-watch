@@ -209,7 +209,7 @@ int main(void)
 			 snprintf(buf, sizeof(buf),  "Error %d\n", error);
 		 uart_send_string_it(buf);
 
-		 error = I2C_Read_byte(&i2c1, 0x76, 0xd0, &data);
+		 error = I2C_Read(&i2c1, 0x76, 0xd0, &data, 1);
 		 if(error == I2C_OK)
 			 snprintf(buf, sizeof(buf),  "ID is 0x%X\n", data);
 		 else

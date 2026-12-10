@@ -58,7 +58,7 @@ void I2C_Init(I2C_Handle *hiic)
 	__DSB();
 }
 
-I2C_Status I2C_Read_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data)
+I2C_Status I2C_Read(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size)
 {
 	if (adr < 0x08 || adr > 0x77)
 		return I2C_INVALID_ADDRESS;
@@ -74,6 +74,8 @@ I2C_Status I2C_Read_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* da
 	if(flag_stat != I2C_OK)
 		return flag_stat;
 
+	// WRITE REGISTER ADDRESS
+
 	hiic->Instance->CR2 = ((uint32_t)adr << 1) 	 		// address of slave device
 						| (1U << I2C_CR2_NBYTES_Pos) 	// amount of bytes to transfer
 						| I2C_CR2_START;
@@ -88,17 +90,21 @@ I2C_Status I2C_Read_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* da
 	if(flag_stat != I2C_OK)
 		return flag_stat;
 
+	//REPEATED START + READ
+
 	hiic->Instance->CR2 = ((uint32_t)adr << 1)
-						| (1U << I2C_CR2_NBYTES_Pos)
+						| ((uint32_t)size << I2C_CR2_NBYTES_Pos)
 						| I2C_CR2_RD_WRN
 						| I2C_CR2_AUTOEND
 						| I2C_CR2_START;
 
-	flag_stat = WaitFlag(hiic, I2C_ISR_RXNE, 1);
-	if(flag_stat != I2C_OK)
-		return flag_stat;
-
-	*data = (uint8_t)hiic->Instance->RXDR;
+    for(uint8_t i = 0; i < size; i++)
+    {
+    	flag_stat = WaitFlag(hiic, I2C_ISR_RXNE, 1);
+    	if(flag_stat != I2C_OK)
+    		return flag_stat;
+        data[i] = (uint8_t)hiic->Instance->RXDR;
+    }
 
 	flag_stat = WaitFlag(hiic, I2C_ISR_STOPF, 1);
 	if(flag_stat != I2C_OK)
@@ -108,6 +114,7 @@ I2C_Status I2C_Read_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* da
 
 	return I2C_OK;
 }
+
 
 I2C_Status I2C_Write_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t data)
 {
@@ -147,6 +154,8 @@ I2C_Status I2C_Write_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t da
 	hiic->Instance->ICR = I2C_ICR_STOPCF;
 	return I2C_OK;
 }
+
+
 
 
 uint8_t I2C_Scan(I2C_Handle *hiic, uint8_t adr)
