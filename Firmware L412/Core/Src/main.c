@@ -174,9 +174,10 @@ int main(void)
  	uint8_t data;
 
  	I2C_Init(&i2c1);
+ 	HAL_Delay(100);
 
  	//I2C_Read_byte(&i2c1, 0x78, 0xd0, &id_data);
-
+ 	uint8_t adr;
 
   /* USER CODE END 2 */
 
@@ -188,7 +189,24 @@ int main(void)
 	  if(tim16_it_flag)
 	  {
 		 tim16_it_flag = 0;
-		 snprintf(buf, sizeof(buf),  "Hello I2C\n");
+		 snprintf(buf, sizeof(buf),  "-----------------\n");
+		 uart_send_string_it(buf);
+
+		 for(int i = 0x08; i < 0x78; i++)
+		 {
+			 adr = I2C_Scan(&i2c1, i);
+			 if(adr != 0xFF)
+			 {
+				 snprintf(buf, sizeof(buf),  "Found address is 0x%X\n", adr);
+				 uart_send_string_it(buf);
+			 }
+		 }
+
+		 error = I2C_Write_byte(&i2c1, 0x76, 0xE0, 0x0);
+		 if(error == I2C_OK)
+			 snprintf(buf, sizeof(buf),  "Reset was written\n");
+		 else
+			 snprintf(buf, sizeof(buf),  "Error %d\n", error);
 		 uart_send_string_it(buf);
 
 		 error = I2C_Read_byte(&i2c1, 0x76, 0xd0, &data);
