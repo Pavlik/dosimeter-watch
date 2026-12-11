@@ -202,7 +202,7 @@ int main(void)
 			 }
 		 }
 
-		 error = I2C_Write_byte(&i2c1, 0x76, 0xE0, 0x0);
+		 error = I2C_Write(&i2c1, 0x76, 0xE0, 0x0, 1);
 		 if(error == I2C_OK)
 			 snprintf(buf, sizeof(buf),  "Reset was written\n");
 		 else

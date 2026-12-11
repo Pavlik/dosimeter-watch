@@ -55,17 +55,17 @@ void I2C_Init(I2C_Handle *hiic)
 	/* I2C1->CR1 &= ~I2C_CR1_ANFOFF; */
 
 	hiic->Instance->CR1 |= I2C_CR1_PE;
+
+	hiic->Instance->CR2 = 0;
+	hiic->Instance->ICR = 0xFFFFFFFF;
 	__DSB();
 }
 
 I2C_Status I2C_Read(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size)
 {
-	if (adr < 0x08 || adr > 0x77)
-		return I2C_INVALID_ADDRESS;
-
-	if (hiic == NULL || hiic->Instance == NULL || data == NULL)
-		return I2C_INVALID_PARAMETER;
-
+	if (adr < 0x08 || adr > 0x77)			return I2C_INVALID_ADDRESS;
+	if (!hiic || !hiic->Instance || !data) 	return I2C_INVALID_PARAMETER;
+	if (size == 0 || size > 254) 			return I2C_INVALID_PARAMETER;
 
 	I2C_Status flag_stat = I2C_OK;
 	hiic->Instance->ICR = I2C_ICR_STOPCF | I2C_ICR_NACKCF;
@@ -116,13 +116,11 @@ I2C_Status I2C_Read(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, u
 }
 
 
-I2C_Status I2C_Write_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t data)
+I2C_Status I2C_Write(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size)
 {
-	if (adr < 0x08 || adr > 0x77)
-		return I2C_INVALID_ADDRESS;
-
-	if (hiic == NULL || hiic->Instance == NULL)
-		return I2C_INVALID_PARAMETER;
+	if (adr < 0x08 || adr > 0x77)			return I2C_INVALID_ADDRESS;
+	if (!hiic || !hiic->Instance || !data) 	return I2C_INVALID_PARAMETER;
+	if (size == 0 || size > 254) 			return I2C_INVALID_PARAMETER;
 
 	I2C_Status flag_stat = I2C_OK;
 	hiic->Instance->ICR = I2C_ICR_STOPCF | I2C_ICR_NACKCF;
@@ -131,8 +129,8 @@ I2C_Status I2C_Write_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t da
 	if(flag_stat != I2C_OK)
 		return flag_stat;
 
-	hiic->Instance->CR2 = ((uint32_t)adr << 1) 	 		// address of slave device
-						| (2U << I2C_CR2_NBYTES_Pos) 	// reg address and data to write
+	hiic->Instance->CR2 = ((uint32_t)adr << 1)
+						| ((size + 1) << I2C_CR2_NBYTES_Pos)
 						| I2C_CR2_AUTOEND
 						| I2C_CR2_START;
 
@@ -142,21 +140,19 @@ I2C_Status I2C_Write_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t da
 
 	hiic->Instance->TXDR = reg;
 
-	flag_stat = WaitFlag(hiic, I2C_ISR_TXIS, 1);
-	if(flag_stat != I2C_OK)
-		return flag_stat;
-
-	hiic->Instance->TXDR = (uint32_t)data;
-
+    for(uint8_t i = 0; i < size; i++)
+    {
+    	flag_stat = WaitFlag(hiic, I2C_ISR_TXIS, 1);
+    	if(flag_stat != I2C_OK)
+    		return flag_stat;
+    	hiic->Instance->TXDR = (uint32_t)data[i];
+    }
 	flag_stat = WaitFlag(hiic, I2C_ISR_STOPF, 1);
 	if(flag_stat != I2C_OK)
 		return flag_stat;
 	hiic->Instance->ICR = I2C_ICR_STOPCF;
 	return I2C_OK;
 }
-
-
-
 
 uint8_t I2C_Scan(I2C_Handle *hiic, uint8_t adr)
 {
@@ -171,10 +167,9 @@ uint8_t I2C_Scan(I2C_Handle *hiic, uint8_t adr)
 
 	flag_stat = WaitFlag(hiic, I2C_ISR_BUSY, 0);
 	if(flag_stat != I2C_OK)
-		return 0xFF;;
+		return 0xFF;
 
 	hiic->Instance->CR2 = ((uint32_t)adr << 1)
-						| (0U << I2C_CR2_NBYTES_Pos)
 						| I2C_CR2_AUTOEND
 						| I2C_CR2_START;
 

@@ -35,7 +35,7 @@ typedef enum
 
 void I2C_Init(I2C_Handle *hiic);
 I2C_Status I2C_Read(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size);
-I2C_Status I2C_Write_byte(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t data);
+I2C_Status I2C_Write(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size);
 
 uint8_t I2C_Scan(I2C_Handle *hiic, uint8_t adr);
 
