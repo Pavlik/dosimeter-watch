@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "uart_transmit.h"
 #include "i2c_driver.h"
+#include "bme280.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -170,14 +171,12 @@ int main(void)
  		.Timing = 0x00200C28,
  	};
 
- 	uint8_t error;
- 	uint8_t data;
-
  	I2C_Init(&i2c1);
- 	HAL_Delay(100);
+ 	BME280_Init(&i2c1, NORMAL_MODE);
 
- 	//I2C_Read_byte(&i2c1, 0x78, 0xd0, &id_data);
  	uint8_t adr;
+ 	int32_t temperature;
+ 	uint32_t humidity;
 
   /* USER CODE END 2 */
 
@@ -202,19 +201,18 @@ int main(void)
 			 }
 		 }
 
-		 error = I2C_Write(&i2c1, 0x76, 0xE0, 0x0, 1);
-		 if(error == I2C_OK)
-			 snprintf(buf, sizeof(buf),  "Reset was written\n");
-		 else
-			 snprintf(buf, sizeof(buf),  "Error %d\n", error);
-		 uart_send_string_it(buf);
+		  temperature = BME280_get_temperature();
+		  snprintf(buf, sizeof(buf), "Temperature: %d C\n", (int16_t)temperature);
+		  uart_send_string_it(buf);
 
-		 error = I2C_Read(&i2c1, 0x76, 0xd0, &data, 1);
-		 if(error == I2C_OK)
-			 snprintf(buf, sizeof(buf),  "ID is 0x%X\n", data);
-		 else
-			 snprintf(buf, sizeof(buf),  "Error %d\n", error);
-		 uart_send_string_it(buf);
+		  humidity = BME280_get_humidity();
+		  uint8_t h = (uint8_t)(humidity / 1024);
+		  snprintf(buf, sizeof(buf), "Humidity: %d RH\n", h);
+		  uart_send_string_it(buf);
+
+		  uint16_t pressure = (uint16_t)((BME280_get_pressure() / 25600 * 3 + 1) / 4);
+		  snprintf(buf, sizeof(buf), "Pressure: %d mm\n", pressure);
+		  uart_send_string_it(buf);
 	  }
 
     /* USER CODE END WHILE */

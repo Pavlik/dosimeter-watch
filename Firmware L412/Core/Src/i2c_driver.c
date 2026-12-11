@@ -115,6 +115,15 @@ I2C_Status I2C_Read(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, u
 	return I2C_OK;
 }
 
+uint8_t I2C_ReadReg(I2C_Handle *hiic, uint8_t adr, uint8_t reg)
+{
+	uint8_t data;
+	if(I2C_Read(hiic, adr, reg, &data, 1) != I2C_OK)
+		return 0;
+	return data;
+}
+
+
 
 I2C_Status I2C_Write(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size)
 {
@@ -152,6 +161,11 @@ I2C_Status I2C_Write(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, 
 		return flag_stat;
 	hiic->Instance->ICR = I2C_ICR_STOPCF;
 	return I2C_OK;
+}
+
+I2C_Status I2C_WriteReg(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t value)
+{
+    return I2C_Write(hiic, adr, reg, &value, 1);
 }
 
 uint8_t I2C_Scan(I2C_Handle *hiic, uint8_t adr)
