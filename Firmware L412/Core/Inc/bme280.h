@@ -61,6 +61,7 @@
 #define STATUS_ADR 		0XF3
 
 #define CTRL_MEAS_ADR 	0XF4
+
 #define SLEEP_MODE 		0x00
 #define FORCED_MODE 	0x1
 #define NORMAL_MODE 	0x3
@@ -82,6 +83,7 @@
 
 typedef struct
 {
+	I2C_Handle *i2c;
 	uint16_t dig_t1;
 	int16_t dig_t2;
 	int16_t dig_t3;

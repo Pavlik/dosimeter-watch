@@ -10,7 +10,6 @@
 #define CALIB_TP_START_ADR 	0x88
 #define BME280_CALIB_TP_LEN  24
 
-static I2C_Handle *bme280_hi2c; // почему указатель?
 BME280_CalibData bme280_dig;
 
 static uint8_t calib_tp[24];
@@ -19,25 +18,25 @@ static uint8_t calib_h[7];
 static void BME280_set_config(uint8_t t_sb, uint8_t filter)
 {
 	uint8_t config = ((t_sb & 0x07) << 5) | ((filter & 0x07) << 2); // & 0x07 is for safety cause t_sb and filter is 3-bits values
-	I2C_WriteReg(bme280_hi2c, BME280_ADR, CONFIG_ADR, config);
+	I2C_WriteReg(bme280_dig.i2c, BME280_ADR, CONFIG_ADR, config);
 }
 
 static void BME280_set_ctrl_hum(uint8_t osrs_h)
 {
 	uint8_t ctrl_hum = osrs_h & 0x07; // & 0x07 is for safety cause t_sb and filter is 3-bits values
-	I2C_WriteReg(bme280_hi2c, BME280_ADR, CTRL_HUM_ADR, ctrl_hum);
+	I2C_WriteReg(bme280_dig.i2c, BME280_ADR, CTRL_HUM_ADR, ctrl_hum);
 }
 
 static void BME280_set_ctrl_meas(uint8_t osrs_t, uint8_t osrs_p, uint8_t mode)
 {
 	uint8_t ctrl_meas = ((osrs_t & 0x07) << 5) | ((osrs_p & 0x07) << 2) | (mode & 0x03); // & 0x07 is for safety cause t_sb and filter is 3-bits values
-	I2C_WriteReg(bme280_hi2c, BME280_ADR, CTRL_MEAS_ADR, ctrl_meas);
+	I2C_WriteReg(bme280_dig.i2c, BME280_ADR, CTRL_MEAS_ADR, ctrl_meas);
 }
 
 
 void BME280_Init(I2C_Handle *hi2c, uint8_t mode)
 {
-	bme280_hi2c = hi2c;
+	bme280_dig.i2c = hi2c;
 	I2C_WriteReg(hi2c, BME280_ADR, RES_ADR, 0xB6); // reset of bme280
 
 	for (uint16_t i = 0; i < 1000; i++)
@@ -76,14 +75,14 @@ void BME280_Init(I2C_Handle *hi2c, uint8_t mode)
 
 	BME280_set_config(0x5, 0x1);
 	BME280_set_ctrl_hum(0x4);
-	BME280_set_ctrl_meas(0x4 , 0x4, mode);
+	BME280_set_ctrl_meas(0x4, 0x4, mode);
 }
 
 static uint8_t raw_data[8];
 
 static void BME280_get_raw_data()
 {
-	I2C_Read(bme280_hi2c, BME280_ADR, RAW_DATA_ADR, raw_data, 8);
+	I2C_Read(bme280_dig.i2c, BME280_ADR, RAW_DATA_ADR, raw_data, 8);
 }
 
 uint32_t BME280_get_raw_p()
