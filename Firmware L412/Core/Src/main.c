@@ -174,7 +174,6 @@ int main(void)
  	uint8_t data;
 
  	I2C_Init(&i2c1);
- 	HAL_Delay(100);
 
  	//I2C_Read_byte(&i2c1, 0x78, 0xd0, &id_data);
  	uint8_t adr;

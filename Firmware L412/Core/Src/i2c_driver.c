@@ -61,6 +61,39 @@ void I2C_Init(I2C_Handle *hiic)
 	__DSB();
 }
 
+void I2C_DMA_EN(I2C_Handle *hiic)
+{
+	hiic->Instance->CR1 |= I2C_CR1_TXDMAEN;
+	hiic->Instance->CR1 |= I2C_CR1_RXDMAEN;
+}
+
+void DMA_I2C_Init(I2C_Handle *hiic)
+{
+	RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN;
+
+	//CH6 - I2C1_TX
+	DMA1_CSELR->CSELR &= ~DMA_CSELR_C6S;
+	DMA1_CSELR->CSELR |= (0x3U << DMA_CSELR_C6S_Pos);
+	DMA1_Channel6->CCR = 0;
+	//MSIZE and PSIXE = 00 - 8 bits;
+	//DMA_CCR_PINC = 0 - pheripheral increment disable
+	//DMA_MODE = 0 - normal
+	DMA1_Channel6->CPAR = (uint32_t)&hiic->Instance->TXDR; // where to transmit
+	DMA1_Channel6->CCR |= DMA_CCR_MINC | DMA_CCR_DIR; // minc = 1 - memory incriment enable, dir = 1 - read from memory
+
+	//CH7 - I2C1_RX
+	DMA1_CSELR->CSELR &= ~DMA_CSELR_C7S;
+	DMA1_CSELR->CSELR |= (0x3U << DMA_CSELR_C7S_Pos);
+	DMA1_Channel7->CCR = 0;
+	//MSIZE and PSIXE = 00 - 8 bits;
+	//DMA_CCR_PINC = 0 - pheripheral increment disable
+	//DIR = 0 - transmit to memory
+	//DMA_CCR_PINC = 0 - pheripheral increment disable
+	//DMA_Mode = 0 - normal
+	DMA1_Channel7->CPAR = (uint32_t)&hiic->Instance->RXDR; // receive from
+	DMA1_Channel7->CCR |= DMA_CCR_MINC; // minc = 1 - memory incriment enable
+}
+
 I2C_Status I2C_Read(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size)
 {
 	if (adr < 0x08 || adr > 0x77)			return I2C_INVALID_ADDRESS;
@@ -122,7 +155,6 @@ uint8_t I2C_ReadReg(I2C_Handle *hiic, uint8_t adr, uint8_t reg)
 		return 0;
 	return data;
 }
-
 
 I2C_Status I2C_Write(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size)
 {
