@@ -35,12 +35,12 @@ static I2C_Status WaitFlag(I2C_Handle *hiic, uint32_t Flag, bool State)
 
 void I2C_Init(I2C_Handle *hiic)
 {
-	if (hiic == NULL || hiic->Instance == NULL) return;
+	if (!hiic || !hiic->Instance) return;
 
 	if(hiic->Instance == I2C1)
 		RCC->APB1ENR1 |= RCC_APB1ENR1_I2C1EN;
-	else if(hiic->Instance == I2C2)
-		RCC->APB1ENR1 |= RCC_APB1ENR1_I2C2EN;
+	else if(hiic->Instance == I2C3)
+		RCC->APB1ENR1 |= RCC_APB1ENR1_I2C3EN;
 	else return;
 
 	(void)RCC->APB1ENR1;   /* барьер: гарантирует, что тактирование включено */
@@ -61,37 +61,80 @@ void I2C_Init(I2C_Handle *hiic)
 	__DSB();
 }
 
-void I2C_DMA_EN(I2C_Handle *hiic)
+static void DMA_SetRequest(uint8_t channel, uint32_t request)
 {
-	hiic->Instance->CR1 |= I2C_CR1_TXDMAEN;
-	hiic->Instance->CR1 |= I2C_CR1_RXDMAEN;
+	uint32_t shift = (channel - 1U) * 4;
+	uint32_t mask = 0xFU << shift;
+
+	DMA1_CSELR->CSELR &= ~mask;
+	DMA1_CSELR->CSELR |= (request << shift);
 }
 
-void DMA_I2C_Init(I2C_Handle *hiic)
+static void DMA_ConfigChannel(DMA_Channel_TypeDef *channel, uint32_t peripheral, bool tx)
 {
+	channel->CCR &= ~DMA_CCR_EN;
+	channel->CCR = 0;
+	channel->CPAR = peripheral;
+    channel->CMAR = 0; // set before transmitting
+    channel->CNDTR = 0; // set before transmitting
+    channel->CCR = DMA_CCR_MINC |
+                   DMA_CCR_TCIE |  	// Transfer complete interrupt enable
+                   DMA_CCR_TEIE;	// Transfer error interrupt enable
+    if(tx)
+        channel->CCR |= DMA_CCR_DIR;
+}
+
+I2C_Status DMA_I2C_Init(I2C_Handle *hiic)
+{
+	if (!hiic || !hiic->Instance) return I2C_INVALID_PARAMETER;
+
+    if(hiic->Instance == I2C1)
+    {
+        if(hiic->TxChannel != 6 || hiic->RxChannel != 7)
+            return I2C_INVALID_PARAMETER;
+    }
+    else if(hiic->Instance == I2C3)
+    {
+        if(hiic->TxChannel != 2 || hiic->RxChannel != 3)
+            return I2C_INVALID_PARAMETER;
+    }
+    else
+    {
+    	return I2C_INVALID_PARAMETER;
+    }
+
 	RCC->AHB1ENR |= RCC_AHB1ENR_DMA1EN;
+	(void)RCC->AHB1ENR;
+	//tx channel
+    DMA_SetRequest(hiic->TxChannel, 3);
+    DMA_ConfigChannel(hiic->TxDMA, (uint32_t)&hiic->Instance->TXDR, true);
 
-	//CH6 - I2C1_TX
-	DMA1_CSELR->CSELR &= ~DMA_CSELR_C6S;
-	DMA1_CSELR->CSELR |= (0x3U << DMA_CSELR_C6S_Pos);
-	DMA1_Channel6->CCR = 0;
-	//MSIZE and PSIXE = 00 - 8 bits;
-	//DMA_CCR_PINC = 0 - pheripheral increment disable
-	//DMA_MODE = 0 - normal
-	DMA1_Channel6->CPAR = (uint32_t)&hiic->Instance->TXDR; // where to transmit
-	DMA1_Channel6->CCR |= DMA_CCR_MINC | DMA_CCR_DIR; // minc = 1 - memory incriment enable, dir = 1 - read from memory
+    //rx channel
+    DMA_SetRequest(hiic->RxChannel, 3);
+    DMA_ConfigChannel(hiic->RxDMA, (uint32_t)&hiic->Instance->RXDR, true);
 
-	//CH7 - I2C1_RX
-	DMA1_CSELR->CSELR &= ~DMA_CSELR_C7S;
-	DMA1_CSELR->CSELR |= (0x3U << DMA_CSELR_C7S_Pos);
-	DMA1_Channel7->CCR = 0;
-	//MSIZE and PSIXE = 00 - 8 bits;
-	//DMA_CCR_PINC = 0 - pheripheral increment disable
-	//DIR = 0 - transmit to memory
-	//DMA_CCR_PINC = 0 - pheripheral increment disable
-	//DMA_Mode = 0 - normal
-	DMA1_Channel7->CPAR = (uint32_t)&hiic->Instance->RXDR; // receive from
-	DMA1_Channel7->CCR |= DMA_CCR_MINC; // minc = 1 - memory incriment enable
+    // clear all flags for both channels
+    DMA1->IFCR = (0xFU << ((hiic->TxChannel - 1U) * 4U));
+    DMA1->IFCR = (0xFU << ((hiic->RxChannel - 1U) * 4U));
+
+    // disable dma-requests from i2c
+    hiic->Instance->CR1 &= ~(I2C_CR1_TXDMAEN | I2C_CR1_RXDMAEN);
+
+    hiic->State = I2C_STATE_READY;
+    hiic->Error = I2C_OK;
+    hiic->pData = NULL;
+    hiic->Size = 0;
+
+    return I2C_OK;
+}
+
+I2C_Status I2C_Write_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *data, uint8_t size)
+{
+	return I2C_OK;
+}
+I2C_Status I2C_Read_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *data, uint8_t size)
+{
+	return I2C_OK;
 }
 
 I2C_Status I2C_Read(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t* data, uint8_t size)

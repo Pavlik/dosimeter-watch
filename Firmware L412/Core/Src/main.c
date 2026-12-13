@@ -168,12 +168,19 @@ int main(void)
  	{
  		.Instance = I2C1,
  		.Timing = 0x00200C28,
+
+		.TxDMA = DMA1_Channel6,
+		.RxDMA = DMA1_Channel7,
+
+		.TxChannel = 6,
+		.RxChannel = 7,
  	};
 
  	uint8_t error;
  	uint8_t data;
 
  	I2C_Init(&i2c1);
+ 	DMA_I2C_Init(&i2c1);
 
  	//I2C_Read_byte(&i2c1, 0x78, 0xd0, &id_data);
  	uint8_t adr;
