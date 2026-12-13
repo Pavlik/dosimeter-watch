@@ -130,6 +130,62 @@ I2C_Status DMA_I2C_Init(I2C_Handle *hiic)
 
 I2C_Status I2C_Write_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *data, uint8_t size)
 {
+	if(hiic == NULL || hiic->Instance == NULL ||hiic->TxDMA == NULL || data == NULL)
+		return I2C_INVALID_PARAMETER;
+	if(adr < 0x08 || adr > 0x77)
+		return I2C_INVALID_ADDRESS;
+	if(size == 0 || size > 254)
+		return I2C_INVALID_PARAMETER;
+	if(hiic->State != I2C_STATE_READY)
+		return I2C_ERROR;
+
+	I2C_Status status = I2C_OK;
+
+	status = WaitFlag(hiic, I2C_ISR_BUSY, 0);
+	if(status != I2C_OK)
+		return status;
+
+    hiic->Instance->CR1 &= ~I2C_CR1_TXDMAEN;
+    hiic->TxDMA->CCR &= ~DMA_CCR_EN;
+
+    DMA1->IFCR = (0xFU << ((hiic->TxChannel - 1U) * 4U));
+
+	hiic->TxDMA->CMAR = (uint32_t)data;
+	hiic->TxDMA->CNDTR = size;
+
+    hiic->pData = data;
+    hiic->Size = size;
+    hiic->State = I2C_STATE_TX_DMA;
+    hiic->Error = I2C_OK;
+
+    __DMB();
+
+	hiic->TxDMA->CCR = DMA_CCR_EN;
+
+	// config i2c transaction
+	hiic->Instance->CR2 = ((uint32_t)adr << 1) 	 		// address of slave device
+						| (1U << I2C_CR2_NBYTES_Pos) 	// amount of bytes to transfer
+						| I2C_CR2_AUTOEND
+						| I2C_CR2_START;
+	status = WaitFlag(hiic, I2C_ISR_TXIS, 1);
+
+    if(status != I2C_OK)
+    {
+        hiic->Instance->CR1 &= ~I2C_CR1_TXDMAEN;
+        hiic->TxDMA->CCR &= ~DMA_CCR_EN;
+
+        DMA1->IFCR = (0xFU << ((hiic->TxChannel - 1U) * 4U));
+
+        hiic->State = I2C_STATE_READY;
+        hiic->Error = status;
+        hiic->pData = NULL;
+        hiic->Size = 0;
+
+        return status;
+    }
+    hiic->Instance->TXDR = reg;
+    hiic->Instance->CR1 |= I2C_CR1_TXDMAEN;
+
 	return I2C_OK;
 }
 I2C_Status I2C_Read_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *data, uint8_t size)
