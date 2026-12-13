@@ -21,7 +21,8 @@ typedef enum
 	I2C_TIMEOUT,
 	I2C_INVALID_ADDRESS,
 	I2C_NACK,
-	I2C_INVALID_PARAMETER
+	I2C_INVALID_PARAMETER,
+	I2C_BUSY
 
 }I2C_Status;
 
@@ -52,6 +53,8 @@ typedef struct
     uint8_t *pData;
     uint8_t Size; //without reg address
 
+    volatile bool DmaTxDone;
+
 } I2C_Handle;
 
 void I2C_Init(I2C_Handle *hiic);
@@ -68,9 +71,10 @@ I2C_Status I2C_Read_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *dat
 
 uint8_t I2C_Scan(I2C_Handle *hiic, uint8_t adr);
 
-void I2C_DMA_IRQHandler(I2C_Handle *hiic);
-void I2C_EV_IRQHandler(I2C_Handle *hiic);
-void I2C_ER_IRQHandler(I2C_Handle *hiic);
+void I2C_DMA_Tx_IRQHandler(I2C_Handle *hiic);
+//void I2C_DMA_IRQHandler(I2C_Handle *hiic);
+//void I2C_EV_IRQHandler(I2C_Handle *hiic);
+//void I2C_ER_IRQHandler(I2C_Handle *hiic);
 
 
 #endif /* INC_I2C_DRIVER_H_ */

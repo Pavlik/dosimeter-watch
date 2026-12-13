@@ -145,14 +145,18 @@ I2C_Status I2C_Write_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *da
 	if(status != I2C_OK)
 		return status;
 
+	// disable dma requests from i2c
     hiic->Instance->CR1 &= ~I2C_CR1_TXDMAEN;
+    // disable dma channel before settings configuration
     hiic->TxDMA->CCR &= ~DMA_CCR_EN;
-
+    //clear dma flags
     DMA1->IFCR = (0xFU << ((hiic->TxChannel - 1U) * 4U));
 
+    //set buffer address and buffer size
 	hiic->TxDMA->CMAR = (uint32_t)data;
 	hiic->TxDMA->CNDTR = size;
 
+	// save states
     hiic->pData = data;
     hiic->Size = size;
     hiic->State = I2C_STATE_TX_DMA;
@@ -160,6 +164,7 @@ I2C_Status I2C_Write_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *da
 
     __DMB();
 
+    //enable dma channel
 	hiic->TxDMA->CCR = DMA_CCR_EN;
 
 	// config i2c transaction
@@ -167,6 +172,7 @@ I2C_Status I2C_Write_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *da
 						| (1U << I2C_CR2_NBYTES_Pos) 	// amount of bytes to transfer
 						| I2C_CR2_AUTOEND
 						| I2C_CR2_START;
+
 	status = WaitFlag(hiic, I2C_ISR_TXIS, 1);
 
     if(status != I2C_OK)
@@ -183,7 +189,9 @@ I2C_Status I2C_Write_DMA(I2C_Handle *hiic, uint8_t adr, uint8_t reg, uint8_t *da
 
         return status;
     }
+    //send register address
     hiic->Instance->TXDR = reg;
+    //enable dma requests from i2c
     hiic->Instance->CR1 |= I2C_CR1_TXDMAEN;
 
 	return I2C_OK;
@@ -324,3 +332,54 @@ uint8_t I2C_Scan(I2C_Handle *hiic, uint8_t adr)
 
 	return adr;
 }
+
+void I2C_DMA_Tx_IRQHandler(I2C_Handle *hiic)
+{
+    if(hiic == NULL || hiic->TxDMA == NULL)
+        return;
+
+    uint32_t tc_flag =
+        1U << (4U * (hiic->TxChannel - 1U) + 1U);
+
+    uint32_t te_flag =
+        1U << (4U * (hiic->TxChannel - 1U) + 3U);
+
+    uint32_t isr = DMA1->ISR;
+
+    // Ошибка передачи DMA
+    if(isr & te_flag)
+    {
+        DMA1->IFCR = 0xFU << (4U * (hiic->TxChannel - 1U));
+
+        hiic->TxDMA->CCR &= ~DMA_CCR_EN;
+        hiic->Instance->CR1 &= ~I2C_CR1_TXDMAEN;
+
+        hiic->Error = I2C_ERROR;
+        hiic->State = I2C_STATE_READY;
+        hiic->pData = NULL;
+        hiic->Size = 0;
+
+        return;
+    }
+
+    // Передача DMA завершена
+    if(isr & tc_flag)
+    {
+        DMA1->IFCR = tc_flag;
+
+        hiic->TxDMA->CCR &= ~DMA_CCR_EN;
+        hiic->Instance->CR1 &= ~I2C_CR1_TXDMAEN;
+
+        hiic->DmaTxDone = true;
+    }
+}
+
+//void DMA1_Channel6_IRQHandler(void)
+//{
+//    I2C_DMA_Tx_IRQHandler(&hi2c1);
+//}
+//
+//void DMA1_Channel2_IRQHandler(void)
+//{
+//    I2C_DMA_Tx_IRQHandler(&hi2c3);
+//}
